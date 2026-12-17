@@ -120,10 +120,10 @@ export function renderPaymentReceipt(data: PaymentEmailData): string {
                 <li>10 Showcase Items</li>
                 <li>Unlimited access to Konneqts</li>
                 <li>Profile Analytics</li>
-                  <li>Up to 3 profile cards</li>
-                  <li>Custom themes and colors</li>
-                  <li>Banner image upload</li>
-                  <li>Company/brand logo</li>
+                <li>Up to 3 profile cards</li>
+                <li>Custom themes and colors</li>
+                <li>Banner image upload</li>
+                <li>Company/brand logo</li>
                 </ul>
               </div>
             </td>

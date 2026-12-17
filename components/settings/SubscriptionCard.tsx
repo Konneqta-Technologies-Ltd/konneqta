@@ -1,9 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import Modal from "@/components/ui/Modal";
 import Spinner from "@/components/ui/Spinner";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 /**
@@ -14,8 +15,6 @@ import { toast } from "sonner";
  *   • Flutterwave auto-renewal → cancel via POST
  *     /api/payments/cancel-subscription (Pro continues until the paid period
  *     ends; the server REFUSES store-billed rows).
- *   • Store-billed (Qonversion — subscribed in the mobile app) → link out to
- *     the store's subscription management; the OS owns those cancellations.
  *   • No subscription → Upgrade to Pro (landing pricing section).
  *
  * Fetch failure renders NOTHING — this card must never break /settings.
@@ -102,7 +101,9 @@ export default function SubscriptionCard() {
       setShowCancel(false);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Could not cancel the subscription."
+        err instanceof Error
+          ? err.message
+          : "Could not cancel the subscription.",
       );
     } finally {
       setCancelling(false);
@@ -141,16 +142,18 @@ export default function SubscriptionCard() {
         )}
       </dl>
 
-      {sub.active && sub.billing === "flutterwave" && !sub.cancelAtPeriodEnd && (
-        <div className="mt-4">
-          <button
-            onClick={() => setShowCancel(true)}
-            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:border-zinc-500 dark:border-zinc-700 dark:text-zinc-200"
-          >
-            Cancel auto-renewal
-          </button>
-        </div>
-      )}
+      {sub.active &&
+        sub.billing === "flutterwave" &&
+        !sub.cancelAtPeriodEnd && (
+          <div className="mt-4">
+            <button
+              onClick={() => setShowCancel(true)}
+              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:border-zinc-500 dark:border-zinc-700 dark:text-zinc-200"
+            >
+              Cancel auto-renewal
+            </button>
+          </div>
+        )}
 
       {sub.active && sub.billing === "store" && (
         <div className="mt-4">

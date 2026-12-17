@@ -29,6 +29,8 @@
  */
 
 import { NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/rate-limit";
+
 import { getUserFromRequest } from "@/lib/supabase/request-auth";
 import { parseGeo } from "@/lib/analytics/geo";
 import {
@@ -44,6 +46,13 @@ export async function POST(req: Request) {
     // Analytics can never break (or leak errors to) the caller.
     const { supabase, user } = await getUserFromRequest(req);
     if (!user) return new NextResponse(null, { status: 204 });
+
+    // Rate limit: write-amplification guard (60/min per caller). Breaches
+    // are silent 204s — analytics must never error the caller.
+    const limit = await checkRateLimit([
+      { key: `track_mobile:${user.id}`, max: 60, windowSeconds: 60 },
+    ]);
+    if (!limit.ok) return new NextResponse(null, { status: 204 });
 
     const body = (await req.json().catch(() => null)) as {
       type?: unknown;

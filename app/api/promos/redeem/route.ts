@@ -18,6 +18,8 @@ import { normalizePromoCode } from "@/lib/promos/shared";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
+import { checkRateLimit } from "@/lib/rate-limit";
+
 import { getUserFromRequest } from "@/lib/supabase/request-auth";
 
 /** RPC result shape (see redeem_promo in supabase/promo-codes-setup.sql). */
@@ -84,6 +86,19 @@ export async function POST(req: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    // --- Rate limit: brute-force guard (5/min + 20/day per caller) ---------
+    // Promo codes are short strings — without this they can be guessed.
+    const limit = await checkRateLimit([
+      { key: `promo_redeem:${user.id}`, max: 5, windowSeconds: 60 },
+      { key: `promo_redeem_daily:${user.id}`, max: 20, windowSeconds: 86400 },
+    ]);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "Too many attempts. Please wait a bit and try again." },
+        { status: 429 }
+      );
     }
 
     // --- Redeem via the atomic DB RPC (service role) -----------------------

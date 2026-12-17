@@ -25,7 +25,8 @@
     "paths": {
       "@/*": [
         "./*"
-      ]
+      ],
+      "@konneqta/shared/*" : ["packages/shared/src/*"]
     }
   },
   "include": [

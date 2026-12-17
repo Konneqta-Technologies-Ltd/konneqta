@@ -23,6 +23,8 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 
+import { checkRateLimit } from "@/lib/rate-limit";
+
 /** Hard cap on the page number (defensive — keeps offsets bounded). */
 const MAX_PAGE = 50;
 
@@ -51,6 +53,17 @@ export async function GET(req: Request) {
       return NextResponse.json(
         { error: "Sign in to search profiles." },
         { status: 401 },
+      );
+    }
+
+    // 1b. Rate limit: 30 searches/min per caller (enumeration guard).
+    const limit = await checkRateLimit([
+      { key: `search:${user.id}`, max: 30, windowSeconds: 60 },
+    ]);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "Search is busy right now. Please try again in a moment." },
+        { status: 429 },
       );
     }
 
