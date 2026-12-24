@@ -81,6 +81,7 @@ export async function proxy(request: NextRequest) {
 
   if (isProtectedRoute || isAuthRoute || hasAuthCookies) {
     // Initialize Supabase with clean cookie pass-throughs
+    const { url, key } = getSupabaseConfig();
     const supabase = createServerClient(url, key, {
       cookies: {
         getAll() {

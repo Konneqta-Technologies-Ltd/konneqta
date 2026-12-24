@@ -147,6 +147,8 @@ export const DEFAULT_THEME_ID = "classic";
 export function getTheme(themeId: string | null | undefined): ThemePreset {
   if (!themeId) return THEME_PRESETS[0];
   return THEME_PRESETS.find((t) => t.id === themeId) ?? THEME_PRESETS[0];
+}
+
 // ---------------------------------------------------------------------------
 // Appearance customization — cards.theme_custom (jsonb). Written by the web's
 // AppearanceModal and the mobile Customize screen; read by both card renderers.
@@ -219,6 +221,4 @@ export function resolveFontFamily(
 ): string | undefined {
   if (!key) return undefined;
   return FONT_OPTIONS[key as FontFamilyKey] ?? FONT_OPTIONS.inter;
-}
-
 }
