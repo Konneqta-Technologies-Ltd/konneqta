@@ -30,6 +30,15 @@ function CallbackContent() {
 
   const hasTransaction = Boolean(transactionId && txRef);
 
+  // Android's Chrome Custom Tab can't auto-intercept the https redirect back
+  // into the Konneqta app (iOS's auth session does). When this page is opened
+  // by an Android device, it therefore bounces straight into the app through
+  // the app's registered scheme — the callback screen there re-verifies the
+  // transaction server-side. If the app isn't installed the scheme redirect
+  // fails silently and the normal flow below continues untouched.
+  const isAndroid =
+    typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
+
   useEffect(() => {
     // If there's no transaction ID, nothing to verify — derive the result
     // from the redirect status param without a server call.
@@ -38,6 +47,18 @@ function CallbackContent() {
     }
 
     let cancelled = false;
+
+    // Android auto-return — hand the transaction params to the app via its
+    // registered scheme (the app's callback screen runs the same /verify
+    // fast path). Web-only flow: replace() leaves this page for the OS app
+    // handler; desktop/iOS never take this branch.
+    if (isAndroid && transactionId && txRef) {
+      window.location.replace(
+        `konneqta://payment/callback?status=${encodeURIComponent(status ?? "")}` +
+          `&transaction_id=${encodeURIComponent(transactionId)}` +
+          `&tx_ref=${encodeURIComponent(txRef)}`,
+      );
+    }
 
     // Call our verify route to confirm with Flutterwave + grant Pro.
     fetch("/api/payments/verify", {
@@ -103,6 +124,12 @@ function CallbackContent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">
       <div className="w-full max-w-md text-center">
+        {isAndroid && hasTransaction && (
+          <div className="mb-6 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 dark:border-orange-800 dark:bg-orange-500/10 dark:text-orange-200">
+            Opening the Konneqta app… if nothing happens, close this page and
+            switch back to the app — your payment is confirmed either way.
+          </div>
+        )}
         {isSuccess ? (
           <>
             <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyAndFulfilPayment } from "@/lib/payments/verify-service";
+import { getUserFromRequest } from "@/lib/supabase/request-auth";
 
 /**
  * Payment verification route (client-initiated).
@@ -31,7 +32,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await verifyAndFulfilPayment(transactionId, txRef);
+    // Auth: Bearer token (mobile) or SSR cookies (web callback page).
+    // Verification is now an authenticated operation, and the transaction
+    // must belong to THAT caller — ownership is enforced inside
+    // verifyAndFulfilPayment via expectedUserId (never client input).
+    const { user } = await getUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json(
+        { success: false, message: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const result = await verifyAndFulfilPayment(transactionId, txRef, user.id);
 
     if (!result.success) {
       return NextResponse.json(result, { status: 400 });

@@ -25,6 +25,7 @@ import { getSessionId } from "@/lib/analytics/session";
 import { getVisitorId } from "@/lib/analytics/visitor";
 import { isBotUserAgent } from "@/lib/analytics/bot";
 import { recordEvent } from "@/lib/analytics/server";
+import { checkRateLimit, clientIpFromRequest } from "@/lib/rate-limit";
 
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -32,6 +33,11 @@ import { createServerClient } from "@supabase/ssr";
 
 export async function POST(req: Request) {
   try {
+    // Rate limit: beacon spam guard (120/min per IP) — silent 204 on breach.
+    const clickLimit = await checkRateLimit([
+      { key: `track_click:${clientIpFromRequest(req)}`, max: 120, windowSeconds: 60 },
+    ]);
+    if (!clickLimit.ok) return new NextResponse(null, { status: 204 });
     // Beacons may arrive as application/json (Blob) or text/plain (string).
     let body: unknown = null;
     const contentType = req.headers.get("content-type") ?? "";
