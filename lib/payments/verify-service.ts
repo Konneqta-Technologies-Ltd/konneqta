@@ -37,7 +37,11 @@ import { isKonneqtaReference } from "./references";
 
 export async function verifyAndFulfilPayment(
   transactionId: number,
-  txRef: string
+  txRef: string,
+  // When set (the /api/payments/verify fast path), the payment row must
+  // belong to THIS caller — blocks probing someone else's transactions.
+  // The Flutterwave webhook calls WITHOUT it (server-to-server, trusted).
+  expectedUserId?: string
 ): Promise<ServiceResponse<{ status: string }>> {
   // 1. Defensive checks — the tx_ref must look like one we generated.
   if (!isKonneqtaReference(txRef)) {
@@ -99,6 +103,16 @@ export async function verifyAndFulfilPayment(
     return {
       success: false,
       message: "Payment record not found.",
+    };
+  }
+
+  // Ownership check — a fast-path caller may only verify their OWN payment.
+  // Compares against the row's user_id (attributed server-side at session
+  // creation), never against anything the client sent.
+  if (expectedUserId && payment.user_id !== expectedUserId) {
+    return {
+      success: false,
+      message: "This payment does not belong to your account.",
     };
   }
 

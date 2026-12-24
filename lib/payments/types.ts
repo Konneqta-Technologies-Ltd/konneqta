@@ -26,6 +26,15 @@ export interface PaymentSession {
 
   /** Flutterwave Payment Plan ID — passed to the checkout modal for recurring. */
   paymentPlan?: number;
+
+  /**
+   * Hosted checkout URL — Flutterwave Standard `POST /v3/payments` → data.link.
+   * Only present when the caller asked for `hosted: true` (the MOBILE app does:
+   * it opens this link out-of-app and Flutterwave redirects back to
+   * NEXT_PUBLIC_SITE_URL/payment/callback). The web inline checkout never asks
+   * for it, so the web response shape is byte-for-byte unchanged.
+   */
+  link?: string;
 }
 export type PaymentStatus =
   | "pending"

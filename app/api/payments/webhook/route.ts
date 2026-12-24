@@ -1,6 +1,24 @@
+import { createHash, timingSafeEqual } from "crypto";
+
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyAndFulfilPayment } from "@/lib/payments/verify-service";
+
+/**
+ * Timing-safe webhook signature check.
+ *
+ * A plain `incoming !== secret` string compare leaks the secret one byte at
+ * a time through response timing (an attacker measures how far the compare
+ * walked). Hashing BOTH sides first makes the digests fixed-length (so the
+ * secret's length is never revealed), and `timingSafeEqual` runs in constant
+ * time — no usable timing signal. Values are never logged or echoed.
+ */
+function isValidWebhookHash(incoming: string | null, secret: string): boolean {
+  if (!incoming) return false;
+  const incomingDigest = createHash("sha256").update(incoming, "utf8").digest();
+  const secretDigest = createHash("sha256").update(secret, "utf8").digest();
+  return timingSafeEqual(incomingDigest, secretDigest);
+}
 
 /**
  * Flutterwave webhook route (server-to-server).
@@ -50,8 +68,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // If the hash doesn't match, reject the request.
-    if (!incomingHash || incomingHash !== secretHash) {
+    // If the hash doesn't match, reject the request (timing-safe compare —
+    // see isValidWebhookHash above). Never log or echo the hash values.
+    if (!isValidWebhookHash(incomingHash, secretHash)) {
       console.warn("[webhook] Invalid webhook hash — rejecting.");
       return NextResponse.json({ error: "Invalid hash." }, { status: 401 });
     }

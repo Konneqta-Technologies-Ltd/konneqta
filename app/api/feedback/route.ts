@@ -30,6 +30,8 @@ import {
 } from "@/lib/feedback/google-sheets";
 import { isPro } from "@/lib/entitlements";
 
+import { checkRateLimit } from "@/lib/rate-limit";
+
 import { getUserFromRequest } from "@/lib/supabase/request-auth";
 
 export async function POST(req: Request) {
@@ -41,6 +43,17 @@ export async function POST(req: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    // Rate limit: feedback-flood guard (6/hour per caller).
+    const limit = await checkRateLimit([
+      { key: `feedback:${user.id}`, max: 6, windowSeconds: 3600 },
+    ]);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "You've sent several feedback reports recently. Please try again later." },
+        { status: 429 }
+      );
     }
 
     // --- Fetch profile for context -----------------------------------------

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { checkRateLimit, clientIpFromRequest } from "@/lib/rate-limit";
+
 import { sendContactEmails } from "@/lib/emails/zeptomail";
 
 /**
@@ -31,6 +33,19 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: NextRequest) {
   try {
+    // Rate limit: spam relay guard (3/10min + 8/hour per IP — this endpoint
+    // is public AND triggers confirmation emails, i.e. a mail-relay target).
+    const contactLimit = await checkRateLimit([
+      { key: `contact_10m:${clientIpFromRequest(req)}`, max: 3, windowSeconds: 600 },
+      { key: `contact_1h:${clientIpFromRequest(req)}`, max: 8, windowSeconds: 3600 },
+    ]);
+    if (!contactLimit.ok) {
+      return NextResponse.json(
+        { success: false, message: 'Too many messages from this network. Please try again later.' },
+        { status: 429 },
+      );
+    }
+
     const body = await req.json().catch(() => null);
 
     if (!body || typeof body !== 'object') {

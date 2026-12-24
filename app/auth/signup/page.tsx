@@ -5,6 +5,7 @@ import Image from "next/image";
 import Joi from "joi";
 import Link from "next/link";
 import SignInWithGoogle from "@/components/SignInWithGoogle";
+import Turnstile, { TURNSTILE_SITE_KEY } from "@/components/auth/Turnstile";
 import { createClient } from "@/lib/supabase/client";
 import {
     MIN_REFERRAL_CODE_LENGTH,
@@ -64,6 +65,10 @@ export default function SignUpPage() {
     const [isLoading, setIsLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    // Turnstile token — only ever set when the CAPTCHA site key is
+    // configured; verified server-side by Supabase Auth (captchaToken). See
+    // components/auth/Turnstile for the widget.
+    const [captchaToken, setCaptchaToken] = useState<string | null>(null);
     // Referral code from ?ref= (or a previously stashed one). Stashed in
     // localStorage so it survives: signup → email confirmation / Google
     // OAuth → /auth/callback → onboarding, where it's attached to the
@@ -110,12 +115,22 @@ export default function SignUpPage() {
             return;
         }                      
 
+        // Human verification — enforced only when the site key exists, so
+        // deploys without CAPTCHA keys behave exactly as before.
+        if (TURNSTILE_SITE_KEY && !captchaToken) {
+            toast.error("Please complete the human verification.");
+            return;
+        }
+
         setIsLoading(true);
 
         const { data, error } = await supabase.auth.signUp({
             email,
             password,
             options: {
+                // Turnstile token (when CAPTCHA is enabled) — Supabase Auth
+                // verifies it server-side against the dashboard secret.
+                captchaToken: captchaToken ?? undefined,
                 emailRedirectTo: `${window.location.origin}/auth/callback`,
                 data: {
                     first_name: firstName,
@@ -159,6 +174,7 @@ export default function SignUpPage() {
                     )}
                 </div>
                 <form onSubmit={handleSignUp} className="max-w-full px-6 mx-auto flex flex-col justify-between h-88">
+                    <Turnstile onToken={setCaptchaToken} />
                     <div>
                     <div className="pb-4 flex flex-col  mx-auto gap-1">
                         <label htmlFor="firstName">First Name</label>

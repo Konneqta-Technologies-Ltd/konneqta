@@ -15,11 +15,11 @@ const supabaseHost = (() => {
 // Expose the app version (from package.json) to both server and client. Used
 // by the feedback system to tag each report with the version it was submitted
 // from. Read here (build-time) so it's inlined as a static string.
-const APP_VERSION = JSON.parse(
-  fs.readFileSync("./package.json", "utf8")
-).version as string;
+const APP_VERSION = JSON.parse(fs.readFileSync("./package.json", "utf8"))
+  .version as string;
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@konneqta/shared"],
   env: {
     NEXT_PUBLIC_APP_VERSION: APP_VERSION,
   },
@@ -102,7 +102,57 @@ const nextConfig: NextConfig = {
         value: "public, max-age=86400, stale-while-revalidate=604800",
       },
     ];
+
+    // ── Security headers — applied to EVERY route (APIs included) ────────
+    // CSP allowlist = the only third-party origins this app actually uses:
+    //   • Flutterwave inline checkout (v3.js script + payment iframe)
+    //   • Google Analytics gtag (consent-gated loader)
+    //   • Cloudflare Turnstile (CAPTCHA, consent-free, challenges.cloudflare.com)
+    //   • Sentry client ingest (see instrumentation-client.ts DSN)
+    //   • Supabase (images + API), from NEXT_PUBLIC_SUPABASE_URL
+    // Fonts are self-hosted by next/font; Vercel Analytics is same-origin.
+    // 'unsafe-inline' scripts are required by Next.js hydration; 'unsafe-eval'
+    // is dev-only (React refresh). If the Sentry DSN is ever rotated, update
+    // the connect-src ingest host below.
+    const supabaseConnect = supabaseHost ? ` https://${supabaseHost}` : "";
+    const isDev = process.env.NODE_ENV !== "production";
+    const securityHeaders = [
+      {
+        key: "Content-Security-Policy",
+        value: [
+          "default-src 'self'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "frame-ancestors 'none'",
+          `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://checkout.flutterwave.com https://www.googletagmanager.com https://challenges.cloudflare.com`,
+          "style-src 'self' 'unsafe-inline'",
+          "font-src 'self' data:",
+          `img-src 'self' data: blob:${supabaseConnect}`,
+          `connect-src 'self'${supabaseConnect} https://o4511702036905984.ingest.de.sentry.io https://www.google-analytics.com https://region1.google-analytics.com https://challenges.cloudflare.com`,
+          "worker-src 'self'",
+          "frame-src https://checkout.flutterwave.com https://challenges.cloudflare.com",
+          "form-action 'self'",
+          "upgrade-insecure-requests",
+        ].join("; "),
+      },
+      {
+        key: "Strict-Transport-Security",
+        value: "max-age=63072000; includeSubDomains; preload",
+      },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(self), microphone=(), geolocation=()",
+      },
+    ];
     return [
+      {
+        // Every route — pages AND API responses (defense-in-depth on JSON).
+        source: "/:path*",
+        headers: securityHeaders,
+      },
       {
         // Apple Universal Links verification (AASA). The file lives in
         // public/.well-known WITHOUT an extension, so the static handler

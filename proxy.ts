@@ -5,9 +5,19 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_WINDOW_SECONDS,
 } from "@/lib/analytics/session";
+import {
+  getSupabaseConfig,
+  KONNEQTA_AUTH_COOKIE_NAME,
+} from "@/lib/supabase/config";
 
 const PROTECTED_ROUTES = ["/onboarding", "/post-login"];
-const AUTH_ROUTES = ["/auth/login", "/auth/signup", "/auth/forgot-password", "/auth/verify-reset", "/auth/reset-password"];
+const AUTH_ROUTES = [
+  "/auth/login",
+  "/auth/signup",
+  "/auth/forgot-password",
+  "/auth/verify-reset",
+  "/auth/reset-password",
+];
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 /**
@@ -31,12 +41,16 @@ function randomId(): string {
 
 export async function proxy(request: NextRequest) {
   const nextAction = request.headers.get("next-action");
-  if (nextAction === "x" || nextAction === "test" || (nextAction && nextAction.length < 5)) {
+  if (
+    nextAction === "x" ||
+    nextAction === "test" ||
+    (nextAction && nextAction.length < 5)
+  ) {
     return new NextResponse("Unauthorized Access Attempt", { status: 400 });
   }
 
   // Create the singular base response instance
-  const response = NextResponse.next({
+  let response = NextResponse.next({
     request: {
       headers: request.headers,
     },
@@ -63,33 +77,46 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute = matchesRoute(pathname, AUTH_ROUTES);
   const hasAuthCookies = request.cookies
     .getAll()
-    .some((cookie) => cookie.name.startsWith("sb-"));
+    .some((cookie) => cookie.name.startsWith(KONNEQTA_AUTH_COOKIE_NAME));
 
   if (isProtectedRoute || isAuthRoute || hasAuthCookies) {
     // Initialize Supabase with clean cookie pass-throughs
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(cookiesToSet) {
-            // Mutate the original request object
-            cookiesToSet.forEach(({ name, value }) =>
-              request.cookies.set(name, value)
-            );
-
-            // ✅ FIX: Directly mutate the existing response object.
-            // Do NOT assign response = NextResponse.next() here.
-            cookiesToSet.forEach(({ name, value, options }) =>
-              response.cookies.set(name, value, options)
-            );
-          },
+    const { url, key } = getSupabaseConfig();
+    const supabase = createServerClient(url, key, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
         },
-      }
-    );
+        setAll(cookiesToSet) {
+          // Mutate the original request object
+          cookiesToSet.forEach(({ name, value }) => {
+            if (name.startsWith(KONNEQTA_AUTH_COOKIE_NAME)) {
+              request.cookies.set(name, value);
+            }
+          });
+          response = NextResponse.next({ request });
+          // ✅ FIX: Directly mutate the existing response object.
+          // Do NOT assign response = NextResponse.next() here.
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, {
+              ...options,
+              domain:
+                process.env.NODE_ENV === "production"
+                  ? "konneqta.com"
+                  : undefined,
+            }),
+          );
+        },
+      },
+      cookieOptions: {
+        name: KONNEQTA_AUTH_COOKIE_NAME,
+        domain:
+          process.env.NODE_ENV === "production" ? "konneqta.com" : undefined,
+        path: "/",
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+      },
+    });
 
     // Securely check the active user session (also refreshes expiring tokens)
     const {
@@ -138,7 +165,8 @@ export async function proxy(request: NextRequest) {
 
     // Always (re)set the session cookie — same value slides the window
     // forward, new value starts a fresh session.
-    const sessionId = request.cookies.get(SESSION_COOKIE_NAME)?.value ?? randomId();
+    const sessionId =
+      request.cookies.get(SESSION_COOKIE_NAME)?.value ?? randomId();
     request.cookies.set(SESSION_COOKIE_NAME, sessionId);
     response.cookies.set(SESSION_COOKIE_NAME, sessionId, {
       httpOnly: true,

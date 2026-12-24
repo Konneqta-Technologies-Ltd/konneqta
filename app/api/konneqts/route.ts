@@ -40,6 +40,7 @@ import { KONNEQT_SOURCES, VALID_SOURCES } from "@/lib/konneqts";
 import { acceptKonneqtRequest } from "@/lib/konneqts/server";
 import { getAdminClient, recordEvent } from "@/lib/analytics/server";
 import { createNotification } from "@/lib/notifications/server";
+import { checkRateLimit, clientIpFromRequest } from "@/lib/rate-limit";
 import { getSessionId } from "@/lib/analytics/session";
 import { getVisitorId } from "@/lib/analytics/visitor";
 
@@ -71,6 +72,18 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: "Invalid or missing source." },
         { status: 400 }
+      );
+    }
+
+    // Rate limit: connection-spam guard (30/min per IP — covers both the
+    // logged-in request path and anonymous guest submissions).
+    const limit = await checkRateLimit([
+      { key: `konneqt_post:${clientIpFromRequest(req)}`, max: 30, windowSeconds: 60 },
+    ]);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "Too many requests. Please slow down and try again shortly." },
+        { status: 429 }
       );
     }
 
